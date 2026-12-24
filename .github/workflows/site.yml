@@ -62,7 +62,16 @@ jobs:
           python3 cloudflare/build.py
           test ! -e dist/cloudflare/analytics.js
           grep -q 'X-Robots-Tag: noindex' dist/cloudflare/_headers
+          node <<'JS'
+          const fs = require('node:fs');
+          const { compatibility_date, assets } = JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8'));
+          fs.writeFileSync('preview.json', JSON.stringify({
+            name: 'shoichiseto-preview', compatibility_date, assets,
+            workers_dev: false, preview_urls: true, routes: []
+          }));
+          JS
           npm install --prefix "$RUNNER_TEMP/cli" --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
+          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --dry-run --config preview.json
       - name: Upload version to the dedicated preview Worker
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -71,4 +80,4 @@ jobs:
           : "${CLOUDFLARE_ACCOUNT_ID:?Missing preview account ID}"
           : "${CLOUDFLARE_API_TOKEN:?Missing preview API token}"
           "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" versions upload \
-            --config wrangler.jsonc --name shoichiseto-preview --preview-alias review
+            --config preview.json --preview-alias review
