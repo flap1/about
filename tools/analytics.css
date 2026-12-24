@@ -1,0 +1,22 @@
+#analytics-choice {
+  position: fixed;
+  z-index: 60;
+  bottom: calc(72px + env(safe-area-inset-bottom));
+  right: 4vw;
+  width: min(92vw, 360px);
+  padding: 16px;
+  font: 14px/1.55 var(--sans);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 24px rgb(48 46 41 / 12%);
+  border-radius: 8px;
+}
+#analytics-choice p { margin: 0 0 12px; }
+#analytics-choice button {
+  min-height: 40px;
+  width: 48%;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+}
+#analytics-choice button + button { margin-left: 4%; }
+@media print { #analytics-choice { display: none; } }

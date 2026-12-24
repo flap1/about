@@ -1,3 +1,9 @@
+variable "enable_ga4" {
+  description = "Permit Google Analytics hosts in the site's CloudFront content security policy"
+  type        = bool
+  default     = false
+}
+
 variable "primary_domain" {
   description = "Canonical domain that serves the real site content"
   type        = string
