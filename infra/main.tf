@@ -400,6 +400,12 @@ resource "aws_cloudfront_cache_policy" "immutable" {
 # Response Headers Policy (security headers)
 # ============================================================
 
+locals {
+  ga_script  = var.enable_ga4 ? " https://www.googletagmanager.com" : ""
+  ga_image   = var.enable_ga4 ? " https://*.google-analytics.com https://*.googletagmanager.com" : ""
+  ga_connect = var.enable_ga4 ? " connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com;" : ""
+}
+
 resource "aws_cloudfront_response_headers_policy" "security" {
   name = "${replace(var.content_bucket_name, ".", "-")}-security-headers"
 
@@ -429,7 +435,7 @@ resource "aws_cloudfront_response_headers_policy" "security" {
       # ponytail: the one inline bootstrap script (adds a `js` class) is
       # allowed by hash rather than 'unsafe-inline'; recompute if it ever
       # changes -- printf '%s' '<script body>' | openssl dgst -sha256 -binary | openssl base64
-      content_security_policy = "default-src 'self'; script-src 'self' 'sha256-/x7W7R75k8Roq0WaVRQX9blP4OufE5xbAdzklGxsgpw='; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
+      content_security_policy = "default-src 'self'; script-src 'self' 'sha256-/x7W7R75k8Roq0WaVRQX9blP4OufE5xbAdzklGxsgpw='${local.ga_script}; style-src 'self'; img-src 'self'${local.ga_image};${local.ga_connect} base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
       override                = true
     }
   }

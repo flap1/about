@@ -1,0 +1,83 @@
+name: Site
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: Upload a public Cloudflare preview of main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+  WRANGLER_VERSION: "4.177.0"
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check consent and redirects
+        run: node --test tests/analytics.test.cjs cloudflare/redirect.test.mjs
+      - name: Build both variants
+        run: |
+          python3 -m unittest discover -s tests
+          python3 -B cloudflare/test_build.py
+          python3 tools/build_site.py --output dist/default
+          GA4_MEASUREMENT_ID=G-TEST123456 python3 cloudflare/build.py
+          test ! -e dist/default/analytics.js
+          test -s dist/cloudflare/analytics.js
+          for page in index research work notes about hobbies; do
+            test -s "dist/default/$page.html"
+            grep -q G-TEST123456 "dist/cloudflare/$page.html"
+          done
+          test -s dist/cloudflare/sitemap.xml
+          test -s dist/cloudflare/robots.txt
+      - name: Validate both Worker bundles locally
+        run: |
+          npx --yes "wrangler@$WRANGLER_VERSION" deploy --dry-run --config wrangler.jsonc
+          npx --yes "wrangler@$WRANGLER_VERSION" deploy --dry-run --config cloudflare/redirect.jsonc
+
+  preview:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.preview && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: cloudflare-preview
+    concurrency: cloudflare-preview
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Stage static assets without tracking
+        run: |
+          python3 cloudflare/build.py
+          test ! -e dist/cloudflare/analytics.js
+          grep -q 'X-Robots-Tag: noindex' dist/cloudflare/_headers
+          node <<'JS'
+          const fs = require('node:fs');
+          const { compatibility_date, assets } = JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8'));
+          fs.writeFileSync('preview.json', JSON.stringify({
+            name: 'shoichiseto-preview', compatibility_date, assets,
+            workers_dev: false, preview_urls: true, routes: []
+          }));
+          JS
+          npm install --prefix "$RUNNER_TEMP/cli" --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
+          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --dry-run --config preview.json
+      - name: Upload version to the dedicated preview Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing preview account ID}"
+          : "${CLOUDFLARE_API_TOKEN:?Missing preview API token}"
+          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" versions upload \
+            --config preview.json --preview-alias review
