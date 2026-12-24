@@ -34,3 +34,24 @@ Worker is missing, finish the one-time setup before retrying.
 
 See [Cloudflare Version URLs](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/)
 for access controls and retention.
+
+## Production
+
+The root Wrangler configuration serves `shoichiseto.com/*`. The redirect
+Worker handles `flap1.com/*`, `www.flap1.com/*` and `www.shoichiseto.com/*`.
+Each hostname requires a proxied DNS record and an active edge certificate.
+The preview job creates a separate route-free configuration and uploads only
+the preview version.
+
+From a clean checkout with no existing `dist/cloudflare`, stage the
+production site and check both bundles before publishing.
+
+```sh
+GA4_MEASUREMENT_ID=G-NBGD589MT6 python3 cloudflare/build.py
+npx --yes wrangler@4.177.0 deploy --dry-run --config wrangler.jsonc
+npx --yes wrangler@4.177.0 deploy --dry-run --config cloudflare/redirect.jsonc
+```
+
+Confirm the personal Cloudflare account and release approval before running
+the two deploy commands without `--dry-run`. Verify HTTPS for each host,
+query-preserving redirects, the sitemap, and consent behavior on the canonical site.

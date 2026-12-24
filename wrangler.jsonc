@@ -3,6 +3,9 @@
   "compatibility_date": "2026-01-01",
   "workers_dev": false,
   "preview_urls": true,
+  "routes": [
+    { "pattern": "shoichiseto.com/*", "zone_name": "shoichiseto.com" }
+  ],
   "assets": {
     "directory": "./dist/cloudflare",
     "html_handling": "drop-trailing-slash",

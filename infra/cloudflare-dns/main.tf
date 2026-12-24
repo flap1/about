@@ -21,24 +21,17 @@ variable "zone_ids" {
   }
 }
 
-variable "targets" {
-  description = "Generated from the existing site state by export_dns.py."
-  type        = map(map(string))
-  validation {
-    condition = (
-      toset(keys(var.targets)) == toset(["shoichiseto.com", "flap1.com"]) &&
-      alltrue([for zone, records in var.targets :
-        length(records) == 4 &&
-        try(records[zone] == records["www.${zone}"], false) &&
-        alltrue([for name, target in records :
-          contains([zone, "www.${zone}"], name) ?
-          can(regex("^d[a-z0-9]+\\.cloudfront\\.net$", target)) :
-          (startswith(name, "_") && endswith(name, ".${zone}") && endswith(target, ".acm-validations.aws"))
-        ])
-      ])
-    )
-    error_message = "Expected two CloudFront aliases and two ACM validation records per zone."
+locals {
+  # Public validation records kept until the legacy certificate is retired.
+  acm = {
+    "_16136715bad0e4faae44dea3989b9acd.flap1.com"           = { zone = "flap1.com", target = "_826ee5ba33aff84460f683a5f6b47e03.jkddzztszm.acm-validations.aws" }
+    "_b25cc822203301b189127e11beec0cd8.www.flap1.com"       = { zone = "flap1.com", target = "_0b005c2afda26276a957f53e0801f148.wzccmgtwzk.acm-validations.aws" }
+    "_a2294f6bd98c5ab7d5136e1b765e2785.shoichiseto.com"     = { zone = "shoichiseto.com", target = "_5d42ab484148d053ac416ef1581e29b1.wzccmgtwzk.acm-validations.aws" }
+    "_a485796ea7e13ecf532a2c78591cba75.www.shoichiseto.com" = { zone = "shoichiseto.com", target = "_b1fb1b2abefdd52917f32223b02ce26f.wzccmgtwzk.acm-validations.aws" }
   }
+  hosts = merge([for zone in keys(var.zone_ids) : {
+    for name in [zone, "www.${zone}"] : name => { zone = zone, target = "192.0.2.0" }
+  }]...)
 }
 
 data "cloudflare_zone" "site" {
@@ -53,16 +46,15 @@ data "cloudflare_zone" "site" {
 }
 
 resource "cloudflare_dns_record" "site" {
-  for_each = merge([for zone, records in var.targets : {
-    for name, target in records : name => { zone = zone, target = target }
-  }]...)
+  for_each = merge(local.hosts, local.acm)
 
   zone_id = data.cloudflare_zone.site[each.value.zone].id
   name    = each.key
-  type    = "CNAME"
+  type    = contains(keys(local.hosts), each.key) ? "A" : "CNAME"
   content = each.value.target
-  ttl     = 300
-  proxied = false
+  ttl     = contains(keys(local.hosts), each.key) ? 1 : 300
+  proxied = contains(keys(local.hosts), each.key)
+  comment = contains(keys(local.hosts), each.key) ? "Workers route - no origin" : "cf-proxied:false"
 
   lifecycle {
     prevent_destroy = true
